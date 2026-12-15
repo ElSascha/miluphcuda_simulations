@@ -25,7 +25,9 @@ export MPLBACKEND=Agg
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 BASE="${WORKSPACE:-${SLURM_SUBMIT_DIR:-$(cd "$SCRIPT_DIR/.." && pwd)}}"
 PLOT_SCRIPT="$BASE/scripts/plot_error_slice.py"
+INIT_PLOT_SCRIPT="$BASE/scripts/plot_initial_fields.py"
 RUN_DIR="$BASE/runs/01_rhs_consistency"
+INIT_PLT_BASE="$RUN_DIR/plots/initial_fields"
 CFG_SINGLE="$BASE/configs/basalt_murnaghan.cfg"
 CFG_TWOMAT="$BASE/configs/two_materials_linear.cfg"
 SUMMARY_FILE="$RUN_DIR/plots/all_error_summaries.txt"
@@ -90,14 +92,20 @@ declare -A FIELD_LABEL=(
 )
 
 # Einheitlicher Plot-Style für die Masterarbeit (optional --err_vmin 1e-16 --err_vmax 1e1 ergänzen)
-PLOT_STYLE=(
-    --log_error
+FONT_STYLE=(
     --label_fontsize 18
     --title_fontsize 20
     --tick_fontsize 15
     --heatmap_fontsize 18
     --tick_heatmap_fontsize 15
 )
+PLOT_STYLE=(
+    --log_error
+    "${FONT_STYLE[@]}"
+)
+
+# Merkt sich, für welche (dist:field)-Kombination das Anfangsfeld schon geplottet wurde (nur 1x nötig)
+declare -A INIT_PLOTTED=()
 
 for method in "${METHODS[@]}"; do
     BIN="$BASE/binaries/$method/miluphcuda"
@@ -150,26 +158,59 @@ for method in "${METHODS[@]}"; do
             case "$field" in
                 divv_const|twomat_divv_const)
                     MODE_ARGS=(--mode "divv" --target_divv 0.0)
+                    INIT_ARGS=(--kind "vel" --profile_axis "x")
                     ;;
                 divv_lin|twomat_divv_lin)
                     MODE_ARGS=(--mode "divv" --target_divv "$DIVV_LIN_TARGET")
+                    INIT_ARGS=(--kind "vel" --profile_axis "x")
                     ;;
                 gradp_const|twomat_gradp_const)
                     MODE_ARGS=(--mode "gradp" --target_vec 0.0 0.0 0.0)
+                    INIT_ARGS=(--kind "pressure" --profile_axis "x")
                     ;;
                 gradp_lin)
                     MODE_ARGS=(--mode "gradp" --target_vec "${GRADP_LIN_TARGET[@]}")
+                    INIT_ARGS=(--kind "pressure" --profile_axis "x")
                     ;;
                 twomat_gradp_lin)
                     MODE_ARGS=(--mode "gradp" --target_vec "${TWOMAT_GRADP_LIN_TARGET[@]}")
+                    INIT_ARGS=(--kind "pressure" --profile_axis "x")
                     ;;
-                div_sigma_const|twomat_div_sigma_const)
-                    MODE_ARGS=(--mode "div_sigma" --target_vec 0.0 0.0 0.0)
+                div_sigma_const|div_sigma_lin)
+                    if [[ "$field" == "div_sigma_const" ]]; then
+                        MODE_ARGS=(--mode "div_sigma" --target_vec 0.0 0.0 0.0)
+                    else
+                        MODE_ARGS=(--mode "div_sigma" --target_vec "${DIVSIGMA_LIN_TARGET[@]}")
+                    fi
+                    INIT_ARGS=(--kind "stress" --profile_axis "y")
                     ;;
-                div_sigma_lin|twomat_div_sigma_lin)
-                    MODE_ARGS=(--mode "div_sigma" --target_vec "${DIVSIGMA_LIN_TARGET[@]}")
+                twomat_div_sigma_const|twomat_div_sigma_lin)
+                    if [[ "$field" == "twomat_div_sigma_const" ]]; then
+                        MODE_ARGS=(--mode "div_sigma" --target_vec 0.0 0.0 0.0)
+                    else
+                        MODE_ARGS=(--mode "div_sigma" --target_vec "${DIVSIGMA_LIN_TARGET[@]}")
+                    fi
+                    INIT_ARGS=(--kind "stress" --profile_axis "x")
                     ;;
             esac
+
+            # 2b) Anfangsfelder einmalig pro (dist, field) plotten (aus *.0001.h5, damit EOS-/p gefüllt ist)
+            INIT_KEY="${dist}:${field}"
+            if [[ -z "${INIT_PLOTTED[$INIT_KEY]+x}" && -f "$INIT_PLOT_SCRIPT" ]]; then
+                INIT_DIR="$INIT_PLT_BASE/$dist"
+                mkdir -p "$INIT_DIR"
+                INIT_PNG="$INIT_DIR/${field}_${dist}_initial_fields.png"
+                INIT_TITLE="Initial fields: ${FIELD_LABEL[$field]} (${DIST_LABEL[$dist]})"
+                python3 "$INIT_PLOT_SCRIPT" \
+                    -f "$H5_FILE" \
+                    --slice_method "$SLICE_METHOD" \
+                    "${INIT_ARGS[@]}" \
+                    "${IFACE_ARGS[@]}" \
+                    "${FONT_STYLE[@]}" \
+                    --title "$INIT_TITLE" \
+                    -o "$INIT_PNG"
+                INIT_PLOTTED["$INIT_KEY"]=1
+            fi
 
             # 3) Plot erstellen & L2/L_inf-Zusammenfassung in TXT + CSV mitloggen
             {
