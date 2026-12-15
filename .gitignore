@@ -62,5 +62,4 @@ examples/
 *.out
 *.log
 *.vtp
-*.sh
 *.pvd
