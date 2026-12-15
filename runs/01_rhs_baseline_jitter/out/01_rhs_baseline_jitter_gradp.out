@@ -1,0 +1,166 @@
+Host: gpu1-15
+Tue Dec  8 11:38:02 2026       
++-----------------------------------------------------------------------------------------+
+| NVIDIA-SMI 615.71.09              KMD Version: 615.71.09     CUDA UMD Version: 13.4     |
++-----------------------------------------+------------------------+----------------------+
+| GPU  Name                 Persistence-M | Bus-Id          Disp.A | Volatile Uncorr. ECC |
+| Fan  Temp   Perf          Pwr:Usage/Cap |           Memory-Usage | GPU-Util  Compute M. |
+|                                         |                        |               MIG M. |
+|=========================================+========================+======================|
+|   0  NVIDIA A30                     Off |   00000000:21:00.0 Off |                    0 |
+| N/A   43C    P0             33W /  165W |       0MiB /  24576MiB |      0%      Default |
+|                                         |                        |             Disabled |
++-----------------------------------------+------------------------+----------------------+
+
++-----------------------------------------------------------------------------------------+
+| Processes:                                                                              |
+|  GPU   GI   CI              PID   Type   Process name                        GPU Memory |
+|        ID   ID                                                               Usage      |
+|=========================================================================================|
+|  No running processes found                                                             |
++-----------------------------------------------------------------------------------------+
+Monitoring GPU
+Loading modules
+Running simulation
+
+Found 9261 particles in data/gradp.0000.
+
+Number of dimensions: 3
+Solve energy equation:	  no
+Solve continuity equation:	  yes
+Solve Navier-Stokes equation:	  no
+Solid mechanics:	  yes
+Additional point masses: 	 no
+Fracture model:	  no
+P-alpha porosity model:	  no
+P-alpha model (distention) affects S tensor:	  no
+Sirono porosity model:	  no
+Epsilon-alpha porosity model:	  no
+Plasticity model:	  no
+Plasticity model from Johnson-Cook:	   no
+Low-density weakening model:	   no
+Consistency switches for the SPH algorithm:
+SPH zeroth order consistency (aka Shepard correction):	  no
+SPH linear consistency (aka tensorial correction):	  no
+Using SPH representation of momentum and energy conservation version: 	1
+Standard SPH artificial viscosity:	  no
+XSPH velocity smoothing:	  no
+Initial smoothing lengths: read from input file for each particle.
+Using (time) variable smoothing lengths:	 no
+Kernel for interaction is calculated using averaged smoothing length: 	 W_ij = W(0.5 (h_i + h_j))
+Boundary conditions:
+    ghost boundaries:	  no
+    boundary particle id: -1
+Barnes-Hut tree self-gravity (-s):
+    node expansion:	  monopole
+    open nodes within the softening length (GRAVITY_OPEN_SOFTENED_NODES):	  no
+I/O settings:
+    HDF5 i/o:	  yes
+    using HDF5 output: 	 yes 
+    using HDF5 input: 	 no 
+    using ASCII output: 	 no 
+
+Implemented equations of state and corresponding eos type entry in material.cfg:
+EOS_TYPE_IGNORE          			 -1
+EOS_TYPE_POLYTROPIC_GAS  			 0
+EOS_TYPE_MURNAGHAN       			 1
+EOS_TYPE_TILLOTSON       			 2
+EOS_TYPE_ISOTHERMAL_GAS  			 3
+EOS_TYPE_REGOLITH        			 4
+EOS_TYPE_JUTZI           			 5
+EOS_TYPE_JUTZI_MURNAGHAN 			 6
+EOS_TYPE_JUTZI_ANEOS	  			 13
+EOS_TYPE_ANEOS           			 7
+EOS_TYPE_VISCOUS_REGOLITH			 8
+EOS_TYPE_IDEAL_GAS       			 9
+EOS_TYPE_SIRONO          			 10
+EOS_TYPE_EPSILON         			 11
+EOS_TYPE_LOCALLY_ISOTHERMAL_GAS 		 12
+
+Time integrator: rk2_adaptive - with accuracy rk_epsrel: 1e-05
+SPH kernel: cubic_spline
+Self-gravity: none.
+
+Checking for cuda devices...
+Found compute capability 8.0 (need at least 3.5).
+Found #gpus: 1: NVIDIA A30
+Found cuda device with 56 multiprocessors.
+
+Reading input file data/gradp.0000
+Reading information about material ID 0 out of 1 in total...
+Warning: aneos_molar_mass not set for material 0, ideal gas vapor fallback will use 0.
+  Warning: aneos_gamma not set for material 0, ideal gas vapor fallback will use 0.
+  
+Using grav. constant: 6.674080e-11
+
+Using following values for general parameters:
+    material no.    smoothing length or number of interactions    density floor    energy floor
+    ------------    ------------------------------------------    -------------    ------------
+               0                    6.000000e-02  or         0              100          -1e+30
+
+Using following values for the equation of state:
+    material no.                    EoS
+    ------------    -------------------
+               0              Murnaghan
+		 EOS params:	 K 		 rho_0 		 n 		 rho_limit
+				 2.670000e+10 	 2.700000e+03 	 1.000000e+00 	 0.000000e+00
+
+Using following values for elastic constants:
+    material no.    bulk modulus    shear modulus        Poisson's ratio    Young's modulus
+    ------------    ------------    -------------        ---------------    ---------------
+               0        2.67e+10         2.27e+10               0.168774        5.30624e+10
+
+
+Using rk2_adaptive for time-integration with the following settings:
+    start time: 0
+    output index of start time: 0
+    no output times: 0
+    duration between output times: 1
+
+    first timestep from cmd-line: -1
+    max allowed timestep: 1
+
+    pre-timestep checks to limit timestep in advance:
+        Courant condition:    yes    (Courant factor: 0.4)
+        forces/acceleration:  no
+
+    post-timestep error checks to adapt timestep:
+        general accuracy (eps): 1e-05
+        positions:       yes    (LOCATION_SAFETY: 0.1)
+        velocities:      yes    (MIN_VEL_CHANGE: 10)
+        density:         yes    (TINY_DENSITY: 0.01)
+
+
+Writing input ASCII file to HDF5 data/gradp.0000.h5...
+Writing compressed output file data/gradp.0000.h5...
+
+
+Starting time integration from start time 0.000000e+00...
+
+rhs call
+duration zeroing all: 0.2652160 ms
+duration comp domain: 0.0593920 ms
+computational domain: x [1.200018e-02, 9.880931e-01], y [1.193846e-02, 9.880309e-01], z [1.203924e-02, 9.880161e-01]
+duration build tree: 0.9920640 ms
+number of inner nodes: 3600
+highest index number in tree: 53744
+number of used inner nodes / number of allocated nodes: 7.4870536 %
+max depth of tree: 5
+largest node length: 0.976093 	 smallest node length: 0.0610058
+calling calculateNodeSmlMax
+calling nearNeighbourSearch
+duration neighboursearch: 2.2504959 ms
+duration density: 0.0276480 ms
+duration soundspeed: 0.1177600 ms
+duration pressure: 0.0552960 ms
+duration set stress tensor: 0.0389120 ms
+duration internal forces: 1.8841600 ms
+total duration rhs: 5.6909437 ms
+Writing output step 1 to file...
+Writing compressed output file data/gradp.0001.h5...
+
+Time integration finished.
+
+Resetting GPU...
+
+kthxbye.
