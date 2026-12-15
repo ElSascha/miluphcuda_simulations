@@ -1,6 +1,0 @@
-timestamp, name, driver_version, memory.total [MiB], memory.used [MiB], memory.free [MiB], utilization.gpu [%], utilization.memory [%]
-2026/12/08 11:28:47.674, NVIDIA A30, 615.71.09, 24576 MiB, 0 MiB, 24194 MiB, 0 %, 0 %
-2026/12/08 11:28:47.877, NVIDIA A30, 615.71.09, 24576 MiB, 0 MiB, 24194 MiB, 0 %, 0 %
-2026/12/08 11:28:48.078, NVIDIA A30, 615.71.09, 24576 MiB, 0 MiB, 24194 MiB, 0 %, 0 %
-2026/12/08 11:28:48.278, NVIDIA A30, 615.71.09, 24576 MiB, 0 MiB, 24194 MiB, 0 %, 0 %
-2026/12/08 11:28:48.478, NVIDIA A30, 615.71.09, 24576 MiB, 297 MiB, 23897 MiB, 0 %, 0 %
