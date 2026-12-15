@@ -1,9 +1,10 @@
 #!/bin/bash
 #SBATCH --job-name=rhs_matrix
-#SBATCH --partition=gpu_4          # <- deine GPU-Partition einsetzen
+#SBATCH --partition=gpu
+#SBATCH --nodes=1
 #SBATCH --gres=gpu:1
 #SBATCH --ntasks=1
-#SBATCH --cpus-per-task=4
+#SBATCH --cpus-per-task=8
 #SBATCH --mem=16G
 #SBATCH --time=00:20:00
 #SBATCH --output=%x_%j.out
@@ -11,22 +12,31 @@
 
 set -euo pipefail
 
+# Cluster-Module (passend zur funktionierenden run.sh)
+module load devel/cuda/12.6
+module load lib/hdf5/1.12-gnu-11.4
 module load devel/miniforge
-# ggf. weitere Module aus deiner run.sh (cuda / hdf5)
 source "$(conda info --base)/etc/profile.d/conda.sh"
 conda activate miluphcuda
 
 # Wichtig für Matplotlib auf Slurm-Knoten ohne Display:
 export MPLBACKEND=Agg
 
-BASE="$WORKSPACE"
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+BASE="${WORKSPACE:-${SLURM_SUBMIT_DIR:-$(cd "$SCRIPT_DIR/.." && pwd)}}"
 PLOT_SCRIPT="$BASE/scripts/plot_error_slice.py"
 RUN_DIR="$BASE/runs/01_rhs_consistency"
-CFG="$BASE/configs/basalt_murnaghan.cfg"
+CFG_SINGLE="$BASE/configs/basalt_murnaghan.cfg"
+CFG_TWOMAT="$BASE/configs/two_materials_linear.cfg"
 SUMMARY_FILE="$RUN_DIR/plots/all_error_summaries.txt"
+SUMMARY_CSV="$RUN_DIR/plots/summary.csv"
+
+# Expliziter SPH-Kernel für alle Methoden (z.B. cubic_spline oder wendlandc2)
+KERNEL="${KERNEL:-cubic_spline}"
 
 mkdir -p "$RUN_DIR/plots"
 : > "$SUMMARY_FILE"
+: > "$SUMMARY_CSV"
 
 # --- Analytische Zielwerte (passend zu deinen *.0000 Inputs anpassen!) ---
 # Beispiel: --v_grad 2.0 -3.0 0.0  => div(v) = -1.0
@@ -36,9 +46,17 @@ GRADP_LIN_TARGET=("9.88888889e7" "-1.97777778e8" "0.0")
 # Beispiel: S_xy = tau_0 + g * (y - y_c) mit g = 1.0e6 => div(sigma) = (g, 0, 0)
 DIVSIGMA_LIN_TARGET=("1.0e6" "0.0" "0.0")
 
-METHODS=("no_corr" "skgc_rhoj" "skgc_rhoi")   # später + "rkgc" "fsisph"
-DISTS=("grid" "jitter")
-FIELDS=("divv_const" "divv_lin" "gradp_const" "gradp_lin" "div_sigma_const" "div_sigma_lin")
+# Methoden, Verteilungen und Felder (fehlende Binaries/Inputs werden sauber übersprungen)
+METHODS=("no_corr" "skgc_rhoj" "skgc_rhoi" "rkgc" "fsisph" "fsisph_rkgc")
+DISTS=("grid" "jitter" "brelax")
+FIELDS=(
+    "divv_const" "divv_lin"
+    "gradp_const" "gradp_lin"
+    "div_sigma_const" "div_sigma_lin"
+    "twomat_divv_const" "twomat_divv_lin"
+    "twomat_gradp_const" "twomat_gradp_lin"
+    "twomat_div_sigma_const" "twomat_div_sigma_lin"
+)
 
 # Lesbare Namen für automatische Plot-Titel
 declare -A METHOD_LABEL=(
@@ -47,6 +65,7 @@ declare -A METHOD_LABEL=(
     ["skgc_rhoi"]="SKGC (m_j/rho_i)"
     ["rkgc"]="RKGC"
     ["fsisph"]="FSISPH"
+    ["fsisph_rkgc"]="FSISPH + RKGC"
 )
 declare -A DIST_LABEL=(
     ["grid"]="regular grid"
@@ -60,11 +79,16 @@ declare -A FIELD_LABEL=(
     ["gradp_lin"]="linear pressure field"
     ["div_sigma_const"]="constant shear stress field"
     ["div_sigma_lin"]="linear shear stress field"
+    ["twomat_divv_const"]="two-material constant velocity field"
+    ["twomat_divv_lin"]="two-material linear velocity field"
+    ["twomat_gradp_const"]="two-material constant pressure field"
+    ["twomat_gradp_lin"]="two-material linear pressure field"
+    ["twomat_div_sigma_const"]="two-material constant shear stress field"
+    ["twomat_div_sigma_lin"]="two-material linear shear stress field"
 )
 
-# Einheitlicher Plot-Style für die Masterarbeit
+# Einheitlicher Plot-Style für die Masterarbeit (optional --err_vmin 1e-16 --err_vmax 1e1 ergänzen)
 PLOT_STYLE=(
-    --slice_method "index"
     --log_error
     --label_fontsize 18
     --title_fontsize 20
@@ -75,27 +99,46 @@ PLOT_STYLE=(
 
 for method in "${METHODS[@]}"; do
     BIN="$BASE/binaries/$method/miluphcuda"
-    [[ -x "$BIN" ]] || { echo "[SKIP] $method (binary missing)"; continue; }
+    [[ -x "$BIN" ]] || { echo "[SKIP] $method (binary missing: $BIN)"; continue; }
 
     for dist in "${DISTS[@]}"; do
         OUT_DIR="$RUN_DIR/results/$method/$dist"
         PLT_DIR="$RUN_DIR/plots/$method/$dist"
         mkdir -p "$OUT_DIR" "$PLT_DIR"
 
+        # Bei B-Relaxation können Partikel aus der ursprünglichen z-Schicht driften -> slab-Slicing
+        if [[ "$dist" == "brelax" ]]; then
+            SLICE_METHOD="slab"
+        else
+            SLICE_METHOD="auto"
+        fi
+
         for field in "${FIELDS[@]}"; do
             SRC_INPUT="$RUN_DIR/inputs/$dist/${field}.0000"
             [[ -f "$SRC_INPUT" ]] || { echo "[SKIP] $SRC_INPUT missing"; continue; }
 
-            # 1) RHS-Run auf der GPU
+            # Material-Config & Interface-Option je nach Einzel- vs. Zwei-Material-Test wählen
+            if [[ "$field" == twomat_* ]]; then
+                CFG="$CFG_TWOMAT"
+                IFACE_ARGS=(--interface_axis "x")
+            else
+                CFG="$CFG_SINGLE"
+                IFACE_ARGS=()
+            fi
+
+            # 1) RHS-Run auf der GPU (genau 1 RHS-Call mit -n 0)
             ln -sf "$SRC_INPUT" "$OUT_DIR/${field}.0000"
-            (
+            if ! (
                 cd "$OUT_DIR"
-                "$BIN" -n 0 -H -A \
+                "$BIN" -n 0 -H -A -k "$KERNEL" \
                     -f "${field}.0000" \
                     -m "$CFG" \
                     -c "${field}_conserved.log" \
                     > "${field}.log" 2>&1
-            )
+            ); then
+                echo "[ERROR] miluphcuda failed for method=$method dist=$dist field=$field (see $OUT_DIR/${field}.log)" >&2
+                exit 1
+            fi
 
             H5_FILE="$OUT_DIR/${field}.0001.h5"
             PNG_FILE="$PLT_DIR/${field}_${dist}_xy_plane_error.png"
@@ -103,35 +146,41 @@ for method in "${METHODS[@]}"; do
 
             # 2) Passenden Modus & Sollwert je Feld wählen
             case "$field" in
-                divv_const)
+                divv_const|twomat_divv_const)
                     MODE_ARGS=(--mode "divv" --target_divv 0.0)
                     ;;
-                divv_lin)
+                divv_lin|twomat_divv_lin)
                     MODE_ARGS=(--mode "divv" --target_divv "$DIVV_LIN_TARGET")
                     ;;
-                gradp_const)
+                gradp_const|twomat_gradp_const)
                     MODE_ARGS=(--mode "gradp" --target_vec 0.0 0.0 0.0)
                     ;;
-                gradp_lin)
+                gradp_lin|twomat_gradp_lin)
                     MODE_ARGS=(--mode "gradp" --target_vec "${GRADP_LIN_TARGET[@]}")
                     ;;
-                div_sigma_const)
+                div_sigma_const|twomat_div_sigma_const)
                     MODE_ARGS=(--mode "div_sigma" --target_vec 0.0 0.0 0.0)
                     ;;
-                div_sigma_lin)
+                div_sigma_lin|twomat_div_sigma_lin)
                     MODE_ARGS=(--mode "div_sigma" --target_vec "${DIVSIGMA_LIN_TARGET[@]}")
                     ;;
             esac
 
-            # 3) Plot erstellen & L2/L_inf-Zusammenfassung mitloggen
+            # 3) Plot erstellen & L2/L_inf-Zusammenfassung in TXT + CSV mitloggen
             {
                 echo "------------------------------------------------------------"
-                echo "RUN: method=$method | dist=$dist | field=$field"
+                echo "RUN: method=$method | dist=$dist | field=$field | kernel=$KERNEL"
                 python3 "$PLOT_SCRIPT" \
                     -f "$H5_FILE" \
+                    --slice_method "$SLICE_METHOD" \
                     "${MODE_ARGS[@]}" \
+                    "${IFACE_ARGS[@]}" \
                     "${PLOT_STYLE[@]}" \
                     --title "$TITLE" \
+                    --csv_out "$SUMMARY_CSV" \
+                    --meta_method "$method" \
+                    --meta_dist "$dist" \
+                    --meta_field "$field" \
                     -o "$PNG_FILE"
             } | tee -a "$SUMMARY_FILE"
 
@@ -139,4 +188,4 @@ for method in "${METHODS[@]}"; do
     done
 done
 
-echo "Done! All plots and '$SUMMARY_FILE' generated."
+echo "Done! All plots, '$SUMMARY_FILE' and '$SUMMARY_CSV' generated."
