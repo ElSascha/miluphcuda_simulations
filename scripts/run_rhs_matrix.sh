@@ -41,8 +41,10 @@ mkdir -p "$RUN_DIR/plots"
 # --- Analytische Zielwerte (passend zu deinen *.0000 Inputs anpassen!) ---
 # Beispiel: --v_grad 2.0 -3.0 0.0  => div(v) = -1.0
 DIVV_LIN_TARGET="-1.0"
-# Beispiel: K=26.7e9, rho_0=2700, --rho_grad 10.0 -20.0 0.0 => (K/rho_0)*g
+# Single-Material Basalt: K=26.7e9, rho_0=2700, --rho_grad 10.0 -20.0 0.0 => (K/rho_0)*g
 GRADP_LIN_TARGET=("9.88888889e7" "-1.97777778e8" "0.0")
+# Two-Material Iron/Ice (two_materials_linear.cfg): exakt grad(P) = (1.0e8, -2.0e8, 0.0) Pa/m
+TWOMAT_GRADP_LIN_TARGET=("1.0e8" "-2.0e8" "0.0")
 # Beispiel: S_xy = tau_0 + g * (y - y_c) mit g = 1.0e6 => div(sigma) = (g, 0, 0)
 DIVSIGMA_LIN_TARGET=("1.0e6" "0.0" "0.0")
 
@@ -79,12 +81,12 @@ declare -A FIELD_LABEL=(
     ["gradp_lin"]="linear pressure field"
     ["div_sigma_const"]="constant shear stress field"
     ["div_sigma_lin"]="linear shear stress field"
-    ["twomat_divv_const"]="two-material constant velocity field"
-    ["twomat_divv_lin"]="two-material linear velocity field"
-    ["twomat_gradp_const"]="two-material constant pressure field"
-    ["twomat_gradp_lin"]="two-material linear pressure field"
-    ["twomat_div_sigma_const"]="two-material constant shear stress field"
-    ["twomat_div_sigma_lin"]="two-material linear shear stress field"
+    ["twomat_divv_const"]="Iron/Ice constant velocity field"
+    ["twomat_divv_lin"]="Iron/Ice linear velocity field"
+    ["twomat_gradp_const"]="Iron/Ice constant pressure field"
+    ["twomat_gradp_lin"]="Iron/Ice linear pressure field"
+    ["twomat_div_sigma_const"]="Iron/Ice constant shear stress field"
+    ["twomat_div_sigma_lin"]="Iron/Ice linear shear stress field"
 )
 
 # Einheitlicher Plot-Style für die Masterarbeit (optional --err_vmin 1e-16 --err_vmax 1e1 ergänzen)
@@ -155,8 +157,11 @@ for method in "${METHODS[@]}"; do
                 gradp_const|twomat_gradp_const)
                     MODE_ARGS=(--mode "gradp" --target_vec 0.0 0.0 0.0)
                     ;;
-                gradp_lin|twomat_gradp_lin)
+                gradp_lin)
                     MODE_ARGS=(--mode "gradp" --target_vec "${GRADP_LIN_TARGET[@]}")
+                    ;;
+                twomat_gradp_lin)
+                    MODE_ARGS=(--mode "gradp" --target_vec "${TWOMAT_GRADP_LIN_TARGET[@]}")
                     ;;
                 div_sigma_const|twomat_div_sigma_const)
                     MODE_ARGS=(--mode "div_sigma" --target_vec 0.0 0.0 0.0)

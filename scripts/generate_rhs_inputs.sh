@@ -40,10 +40,16 @@ RHO0_BASALT=2700.0
 RHO_PRESS_BASALT=2800.0            # P_0 = 26.7e9 * (2800/2700 - 1) = 9.88888889e8 Pa
 RHO_GRAD_BASALT=(10.0 -20.0 0.0)   # grad(P) = (9.88888889e7, -1.97777778e8, 0) Pa/m
 
-# Two-Material (two_materials_linear.cfg: Basalt mat 0 + Water linear n=1, rho_0=1000, K_0=2.2e9):
-RHO0_WATER=1000.0
-RHO_PRESS_WATER=1449.4949494949495 # exakt gleiches P_0 = 9.88888889e8 Pa wie Basalt bei rho=2800
-RHO_GRAD_WATER=(44.94949494949495 -89.8989898989899 0.0) # exakt gleiches grad(P) wie Basalt
+# Two-Material (two_materials_linear.cfg: Iron mat 0 + Ice mat 1, beide linear n=1):
+#   Iron: rho_0=7680, K_0=113.5e9, mu=105.0e9
+#   Ice:  rho_0= 910, K_0=  9.47e9, mu=  2.8e9  (Dichteverhältnis ~ 8.4 : 1)
+RHO0_IRON=7680.0
+RHO0_ICE=910.0
+RHO_PRESS_IRON=7693.533039647577   # P_0 = 2.0e8 Pa (200 MPa)
+RHO_PRESS_ICE=929.2185850052798    # exakt gleiches P_0 = 2.0e8 Pa (Verhältnis 8.28 : 1)
+# Exakt gleiches grad(P) = (1.0e8, -2.0e8, 0.0) Pa/m auf beiden Seiten (P > 0 überall):
+RHO_GRAD_IRON=(6.766519823788546 -13.533039647577093 0.0)
+RHO_GRAD_ICE=(9.609292502639916 -19.218585005279830 0.0)
 
 # Geschwindigkeit & Scherspannung:
 V0_CONST=(1.0 0.0 0.0)
@@ -101,31 +107,31 @@ for dist in grid jitter; do
         "${COMMON_SINGLE[@]}" --rho "$RHO0_BASALT" \
         --vel_mode zero --s_xy0 "$S_XY0" --s_xy_grad "${S_XY_GRAD[@]}"
 
-    # --- 2) Two-Material Interface Felder (two_materials_linear.cfg, Volume-Match) ---
+    # --- 2) Two-Material Interface Felder (Iron/Ice, two_materials_linear.cfg, Volume-Match) ---
     run_gen "$OUT_DIR/twomat_divv_const.0000" \
-        "${COMMON_TWOMAT[@]}" --rho "$RHO0_BASALT" --rho2 "$RHO0_WATER" \
+        "${COMMON_TWOMAT[@]}" --rho "$RHO0_IRON" --rho2 "$RHO0_ICE" \
         --vel_mode constant --v0 "${V0_CONST[@]}"
 
     run_gen "$OUT_DIR/twomat_divv_lin.0000" \
-        "${COMMON_TWOMAT[@]}" --rho "$RHO0_BASALT" --rho2 "$RHO0_WATER" \
+        "${COMMON_TWOMAT[@]}" --rho "$RHO0_IRON" --rho2 "$RHO0_ICE" \
         --vel_mode linear --v0 0.0 0.0 0.0 --v_grad "${V_GRAD_LIN[@]}"
 
     run_gen "$OUT_DIR/twomat_gradp_const.0000" \
-        "${COMMON_TWOMAT[@]}" --rho "$RHO_PRESS_BASALT" --rho2 "$RHO_PRESS_WATER" \
+        "${COMMON_TWOMAT[@]}" --rho "$RHO_PRESS_IRON" --rho2 "$RHO_PRESS_ICE" \
         --vel_mode zero
 
     run_gen "$OUT_DIR/twomat_gradp_lin.0000" \
         "${COMMON_TWOMAT[@]}" \
-        --rho "$RHO_PRESS_BASALT" --rho_grad "${RHO_GRAD_BASALT[@]}" \
-        --rho2 "$RHO_PRESS_WATER" --rho_grad2 "${RHO_GRAD_WATER[@]}" \
+        --rho "$RHO_PRESS_IRON" --rho_grad "${RHO_GRAD_IRON[@]}" \
+        --rho2 "$RHO_PRESS_ICE" --rho_grad2 "${RHO_GRAD_ICE[@]}" \
         --vel_mode zero
 
     run_gen "$OUT_DIR/twomat_div_sigma_const.0000" \
-        "${COMMON_TWOMAT[@]}" --rho "$RHO0_BASALT" --rho2 "$RHO0_WATER" \
+        "${COMMON_TWOMAT[@]}" --rho "$RHO0_IRON" --rho2 "$RHO0_ICE" \
         --vel_mode zero --s_xy0 "$S_XY0"
 
     run_gen "$OUT_DIR/twomat_div_sigma_lin.0000" \
-        "${COMMON_TWOMAT[@]}" --rho "$RHO0_BASALT" --rho2 "$RHO0_WATER" \
+        "${COMMON_TWOMAT[@]}" --rho "$RHO0_IRON" --rho2 "$RHO0_ICE" \
         --vel_mode zero --s_xy0 "$S_XY0" --s_xy_grad "${S_XY_GRAD[@]}"
 done
 
